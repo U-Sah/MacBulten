@@ -327,15 +327,27 @@ async function refresh(){
   const st = $("#refStatus"); st.style.display = ""; st.textContent = "kaynaktan çekiliyor…";
   const t0 = Date.now();
   try{
-    const r = await fetch("veri.json?t="+Date.now(), {cache:"no-store"});
-    if(!r.ok) throw new Error("HTTP "+r.status);
-    const d = await r.json();
-    applyData(d, true);
-    banner(d.errors && d.errors.length ? ("Bazı kaynaklar alınamadı ("+d.errors.length+"), eski verileri korundu: "+d.errors.slice(0,4).join(" · ")) : "");
+    const r = await fetch("/api/refresh", {method:"POST"});
+    const j = await r.json();
+    if(!r.ok || j.error) throw new Error(j.error || ("HTTP "+r.status));
+    pollTimer = setInterval(async ()=>{
+      const sec = Math.round((Date.now()-t0)/1000);
+      st.textContent = "kaynaktan çekiliyor… " + sec + " sn";
+      try{
+        const s = await (await fetch("/api/status", {cache:"no-store"})).json();
+        if(s.running) return;
+        clearInterval(pollTimer); pollTimer = null;
+        btn.disabled = false; btn.textContent = old; st.style.display = "none";
+        if(s.ok === false){ banner("Güncelleme başarısız: "+(s.error||"bilinmeyen hata")+" — son kayıtlı veri gösteriliyor."); return; }
+        const d = await (await fetch("veri.json", {cache:"no-store"})).json();
+        applyData(d, true);
+        banner(d.errors && d.errors.length ? ("Bazı kaynaklar alınamadı ("+d.errors.length+"), eski verileri korundu: "+d.errors.slice(0,4).join(" · ")) : "");
+      }catch(e){ /* durum okunamadı: tekrar dene */ }
+    }, 2000);
   }catch(e){
-    banner("Güncelleme alınamadı ("+e.message+"). Son kayıtlı veri gösteriliyor.");
-  }finally{
     btn.disabled = false; btn.textContent = old; st.style.display = "none";
+    banner("Canlı güncelleme çalışmadı ("+e.message+"). "+
+      "Uygulama açıkken <code>MacTakvimi.exe</code> ile yenileyebilirsin; şu an son kayıtlı veri gösteriliyor.");
   }
 }
 
